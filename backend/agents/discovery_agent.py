@@ -101,7 +101,6 @@ class DiscoveryAgent:
                             try:
                                 title_elem = card.find('h2', class_=re.compile('jobTitle'))
                                 company_elem = card.find('span', class_=re.compile('companyName'))
-                                location_elem = card.find('div', class_=re.compile('companyLocation'))
                                 
                                 if title_elem and company_elem:
                                     title_link = title_elem.find('a')
