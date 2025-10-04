@@ -129,6 +129,49 @@ class DiscoveryAgent:
         except Exception as e:
             logger.error(f"Failed to scrape Indeed ({country}, {role}): {e}")
         
+    
+    async def _scrape_company_pages(self, target_roles: List[str], target_countries: List[str], 
+                                   intake_year: int) -> List[Dict[str, Any]]:
+        """Scrape major company career pages"""
+        jobs = []
+        
+        # Major companies with graduate programs
+        companies = [
+            {'name': 'Deloitte', 'careers_url': 'https://www2.deloitte.com/global/en/pages/careers/topics/students-graduates.html'},
+            {'name': 'PwC', 'careers_url': 'https://www.pwc.com/gx/en/careers/experienced-careers.html'},
+            {'name': 'EY', 'careers_url': 'https://www.ey.com/en_gl/careers/experienced'},
+            {'name': 'KPMG', 'careers_url': 'https://home.kpmg/xx/en/home/careers/students-and-graduates.html'},
+        ]
+        
+        for company in companies[:2]:  # Limit to avoid timeout
+            try:
+                async with aiohttp.ClientSession() as session:
+                    async with session.get(company['careers_url'], headers=self.headers, timeout=10) as response:
+                        if response.status == 200:
+                            html = await response.text()
+                            soup = BeautifulSoup(html, 'html.parser')
+                            
+                            # Look for graduate program mentions
+                            links = soup.find_all('a', href=True, text=re.compile('graduate|trainee|entry', re.I))
+                            
+                            for link in links[:2]:
+                                jobs.append({
+                                    'company_name': company['name'],
+                                    'title': f"Graduate Program - {intake_year}",
+                                    'url': link['href'] if link['href'].startswith('http') else f"{company['careers_url']}{link['href']}",
+                                    'jd_text': '',
+                                    'posting_date': datetime.now().strftime('%Y-%m-%d'),
+                                    'country': 'Multiple',
+                                    'role_tags': target_roles,
+                                    'intake_year': intake_year,
+                                    'training_flag': True,
+                                    'source': company['name']
+                                })
+            
+            except Exception as e:
+                logger.debug(f"Failed to scrape {company['name']}: {e}")
+        
+        return jobs
         return jobs
     
     async def _scrape_linkedin_google(self, role: str, intake_year: int) -> List[Dict[str, Any]]:
