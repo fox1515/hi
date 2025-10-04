@@ -33,6 +33,8 @@ google-auth-httplib2==0.2.0
 google-genai==1.41.0
 google-generativeai==0.8.5
 googleapis-common-protos==1.70.0
+googlesearch-python==1.3.0
+greenlet==3.2.4
 grpcio==1.75.1
 grpcio-status==1.71.2
 h11==0.16.0
@@ -70,6 +72,7 @@ passlib==1.7.4
 pathspec==0.12.1
 pillow==11.3.0
 platformdirs==4.4.0
+playwright==1.55.0
 pluggy==1.6.0
 propcache==0.3.2
 proto-plus==1.26.1
@@ -80,6 +83,7 @@ pycodestyle==2.14.0
 pycparser==2.23
 pydantic==2.11.9
 pydantic_core==2.33.2
+pyee==13.0.0
 pyflakes==3.4.0
 Pygments==2.19.2
 PyJWT==2.10.1
