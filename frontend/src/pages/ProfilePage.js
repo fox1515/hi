@@ -178,7 +178,7 @@ function ProfilePage() {
                   style={{ fontFamily: 'monospace', fontSize: '13px' }}
                 />
                 <p style={{ fontSize: '12px', color: '#718096', marginTop: '6px' }}>
-                  Format: [{"title": "Project Name", "short": "Brief description"}]
+                  Format: {'[{"title": "Project Name", "short": "Brief description"}]'}
                 </p>
               </div>
 
