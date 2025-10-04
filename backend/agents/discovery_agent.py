@@ -66,53 +66,68 @@ class DiscoveryAgent:
         
         return unique_jobs[:max_results]
     
-    def _create_sample_jobs(self, target_roles: List[str], target_countries: List[str], 
-                           intake_year: int) -> List[Dict[str, Any]]:
-        """Create sample job entries for demonstration"""
-        companies = [
-            {"name": "Capgemini", "country": "Germany"},
-            {"name": "Accenture", "country": "UAE"},
-            {"name": "Siemens", "country": "Germany"},
-            {"name": "SAP", "country": "Germany"},
-            {"name": "TCS", "country": "India"},
-        ]
-        
+    async def _scrape_indeed(self, role: str, country: str, intake_year: int) -> List[Dict[str, Any]]:
+        """Scrape Indeed for graduate jobs"""
         jobs = []
-        for i, company in enumerate(companies):
-            role = target_roles[i % len(target_roles)]
-            jobs.append({
-                "company_name": company["name"],
-                "title": f"Graduate {role} - {intake_year}",
-                "url": f"https://careers.{company['name'].lower()}.com/job-{i+1000}",
-                "jd_text": f"""We are seeking talented graduates for our {intake_year} intake program.
-                
-Role: {role}
-Location: {company['country']}
-
-Responsibilities:
-- Work with Python, SQL, and data analysis tools
-- Collaborate with senior team members on real projects
-- Participate in our comprehensive training program
-- Develop ETL pipelines and reporting dashboards
-
-Requirements:
-- Graduating in {intake_year}
-- Strong programming skills (Python, SQL)
-- Knowledge of data analysis and visualization
-- Excellent communication skills
-
-We offer:
-- 6-month structured onboarding and training
-- Competitive salary and benefits
-- Career growth opportunities
-- Work visa sponsorship available
-""",
-                "posting_date": "2025-09-15",
-                "country": company["country"],
-                "role_tags": [role, "Python", "Graduate Program"],
-                "intake_year": intake_year,
-                "training_flag": True
-            })
+        
+        # Country-specific Indeed domains
+        indeed_domains = {
+            'Germany': 'de.indeed.com',
+            'UAE': 'ae.indeed.com',
+            'Singapore': 'sg.indeed.com',
+            'Japan': 'jp.indeed.com',
+            'Poland': 'pl.indeed.com',
+            'India': 'in.indeed.com',
+            'UK': 'uk.indeed.com',
+            'Dubai': 'ae.indeed.com',
+            'Abu Dhabi': 'ae.indeed.com'
+        }
+        
+        domain = indeed_domains.get(country, 'www.indeed.com')
+        query = f"graduate {role} {intake_year}"
+        url = f"https://{domain}/jobs?q={query.replace(' ', '+')}&l={country.replace(' ', '+')}"
+        
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(url, headers=self.headers, timeout=15) as response:
+                    if response.status == 200:
+                        html = await response.text()
+                        soup = BeautifulSoup(html, 'html.parser')
+                        
+                        # Parse Indeed job cards
+                        job_cards = soup.find_all('div', class_=re.compile('job_seen_beacon|jobsearch-SerpJobCard'))
+                        
+                        for card in job_cards[:5]:  # Limit to 5 per search
+                            try:
+                                title_elem = card.find('h2', class_=re.compile('jobTitle'))
+                                company_elem = card.find('span', class_=re.compile('companyName'))
+                                location_elem = card.find('div', class_=re.compile('companyLocation'))
+                                
+                                if title_elem and company_elem:
+                                    title_link = title_elem.find('a')
+                                    if title_link and 'href' in title_link.attrs:
+                                        job_url = f"https://{domain}{title_link['href']}"
+                                        
+                                        jobs.append({
+                                            'company_name': company_elem.get_text(strip=True),
+                                            'title': title_elem.get_text(strip=True),
+                                            'url': job_url,
+                                            'jd_text': '',  # Will be fetched later if needed
+                                            'posting_date': datetime.now().strftime('%Y-%m-%d'),
+                                            'country': country,
+                                            'role_tags': [role],
+                                            'intake_year': intake_year,
+                                            'training_flag': False,
+                                            'source': 'Indeed'
+                                        })
+                            except Exception as e:
+                                logger.debug(f"Error parsing Indeed job card: {e}")
+                                continue
+                        
+                        logger.info(f"Found {len(jobs)} jobs on Indeed for {role} in {country}")
+        
+        except Exception as e:
+            logger.error(f"Failed to scrape Indeed ({country}, {role}): {e}")
         
         return jobs
     
