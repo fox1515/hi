@@ -24,24 +24,47 @@ class DiscoveryAgent:
     
     async def discover_jobs(self, target_roles: List[str], target_countries: List[str], 
                            intake_year: int, max_results: int = 10) -> List[Dict[str, Any]]:
-        """Discover jobs from multiple sources"""
+        """Discover jobs from multiple real sources"""
         jobs = []
         
-        # For MVP, we'll create sample jobs and scrape a few real sources
-        # In production, this would scrape company career pages, LinkedIn, etc.
+        logger.info(f"Starting job discovery for roles: {target_roles}, countries: {target_countries}")
         
-        # Add sample verified jobs for demonstration
-        sample_jobs = self._create_sample_jobs(target_roles, target_countries, intake_year)
-        jobs.extend(sample_jobs)
+        # Scrape from multiple sources
+        tasks = []
         
-        # Try to scrape some real sources (with error handling)
-        try:
-            real_jobs = await self._scrape_linkedin_jobs(target_roles, max_results=5)
-            jobs.extend(real_jobs)
-        except Exception as e:
-            logger.warning(f"Failed to scrape LinkedIn: {e}")
+        # 1. Indeed jobs
+        for country in target_countries[:3]:  # Limit to avoid rate limiting
+            for role in target_roles[:2]:
+                tasks.append(self._scrape_indeed(role, country, intake_year))
         
-        return jobs[:max_results]
+        # 2. LinkedIn jobs
+        for role in target_roles[:2]:
+            tasks.append(self._scrape_linkedin_google(role, intake_year))
+        
+        # 3. Company career pages (major tech companies)
+        tasks.append(self._scrape_company_pages(target_roles, target_countries, intake_year))
+        
+        # Execute all scraping tasks
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+        
+        # Collect results
+        for result in results:
+            if isinstance(result, list):
+                jobs.extend(result)
+            elif isinstance(result, Exception):
+                logger.warning(f"Scraping task failed: {result}")
+        
+        logger.info(f"Discovered {len(jobs)} total jobs")
+        
+        # Remove duplicates by URL
+        seen_urls = set()
+        unique_jobs = []
+        for job in jobs:
+            if job['url'] not in seen_urls:
+                seen_urls.add(job['url'])
+                unique_jobs.append(job)
+        
+        return unique_jobs[:max_results]
     
     def _create_sample_jobs(self, target_roles: List[str], target_countries: List[str], 
                            intake_year: int) -> List[Dict[str, Any]]:
