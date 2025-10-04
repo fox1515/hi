@@ -131,16 +131,50 @@ class DiscoveryAgent:
         
         return jobs
     
-    async def _scrape_linkedin_jobs(self, target_roles: List[str], max_results: int = 5) -> List[Dict[str, Any]]:
-        """Scrape LinkedIn jobs (simplified for MVP)"""
-        # Note: This is a simplified version. Real implementation would need
-        # proper LinkedIn scraping with authentication or API access
+    async def _scrape_linkedin_google(self, role: str, intake_year: int) -> List[Dict[str, Any]]:
+        """Use Google search to find LinkedIn jobs"""
         jobs = []
         
-        # For MVP, return empty list as LinkedIn requires complex authentication
-        # In production, you would:
-        # 1. Use LinkedIn Job Search API (requires partnership)
-        # 2. Use a third-party job aggregator API
-        # 3. Use Playwright for dynamic scraping with login
+        query = f"site:linkedin.com/jobs graduate {role} {intake_year}"
+        search_url = f"https://www.google.com/search?q={query.replace(' ', '+')}"
+        
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(search_url, headers=self.headers, timeout=15) as response:
+                    if response.status == 200:
+                        html = await response.text()
+                        soup = BeautifulSoup(html, 'html.parser')
+                        
+                        # Find LinkedIn job links in Google results
+                        for link in soup.find_all('a', href=re.compile('linkedin.com/jobs/view')):
+                            href = link.get('href')
+                            if 'linkedin.com/jobs/view' in href:
+                                # Extract actual URL from Google redirect
+                                match = re.search(r'https://[^&]+linkedin\.com/jobs/view/[^&]+', href)
+                                if match:
+                                    job_url = match.group(0)
+                                    
+                                    # Get title from link text
+                                    title_elem = link.find('h3')
+                                    title = title_elem.get_text(strip=True) if title_elem else f"Graduate {role} Position"
+                                    
+                                    jobs.append({
+                                        'company_name': 'LinkedIn Job',
+                                        'title': title,
+                                        'url': job_url,
+                                        'jd_text': '',
+                                        'posting_date': datetime.now().strftime('%Y-%m-%d'),
+                                        'country': 'Multiple',
+                                        'role_tags': [role],
+                                        'intake_year': intake_year,
+                                        'training_flag': False,
+                                        'source': 'LinkedIn'
+                                    })
+                                    
+                                    if len(jobs) >= 3:
+                                        break
+        
+        except Exception as e:
+            logger.error(f"Failed to search LinkedIn via Google: {e}")
         
         return jobs
